@@ -82,6 +82,18 @@
         "icon": "$(add)"
       },
       {
+        "command": "caramelo.generateQuickSpec",
+        "title": "Caramelo: Generate Quick Spec"
+      },
+      {
+        "command": "caramelo.approveQuickSpec",
+        "title": "Caramelo: Approve Quick Spec"
+      },
+      {
+        "command": "caramelo.promoteQuickSpec",
+        "title": "Caramelo: Promote Quick Spec to Full Spec"
+      },
+      {
         "command": "caramelo.selectProvider",
         "title": "Caramelo: Select Provider"
       },
@@ -379,6 +391,12 @@
           "default": "",
           "scope": "resource",
           "markdownDescription": "Branch or tag to follow in `#caramelo.constitution.repository#`. Empty follows the repository's default branch; a tag pins the team to a reviewed version."
+        },
+        "caramelo.quickSpec.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Offer **Quick** in the New Spec form: one description → a short spec, plan and task list approved in one step. Turn off to require the full Requirements → Design → Tasks flow."
         },
         "caramelo.hooks.run": {
           "type": "boolean",

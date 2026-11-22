@@ -3,7 +3,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { SpecWorkspace } from '../specs/workspace.js';
 import type { PhaseActionsCodeLensProvider } from '../views/codelens/phase-actions-codelens.js';
-import { setPhaseStatus, getPhaseLabel, getNextPhase, type PhaseType } from '../specs/spec.js';
+import { setPhaseStatus, getPhaseLabel, getNextPhase, readSpecMode, type PhaseType } from '../specs/spec.js';
+import { approveQuickSpec } from './quick-spec.js';
 import { COMMAND_IDS } from '../constants.js';
 
 interface Refreshable { refresh(): void }
@@ -19,6 +20,18 @@ export async function approvePhase(
   const spec = specs.find((s) => s.name === specName);
   if (!spec) {
     vscode.window.showErrorMessage(`Spec "${specName}" not found`);
+    return;
+  }
+
+  // A quick spec has one approval gate for its three documents.
+  if (readSpecMode(spec.dirPath) === 'quick') {
+    await approveQuickSpec(specName, {
+      workspace,
+      refresh: () => {
+        specsTree.refresh();
+        phaseActionsProvider?.fireRefresh();
+      },
+    });
     return;
   }
 

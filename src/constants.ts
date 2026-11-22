@@ -22,6 +22,9 @@ export const COMMAND_IDS = {
   applyVsCodeSettings: 'caramelo.applyVsCodeSettings',
   syncConstitution: 'caramelo.syncConstitution',
   convergeTasks: 'caramelo.convergeTasks',
+  generateQuickSpec: 'caramelo.generateQuickSpec',
+  approveQuickSpec: 'caramelo.approveQuickSpec',
+  promoteQuickSpec: 'caramelo.promoteQuickSpec',
 } as const;
 
 export const VSCODE_SETTINGS_FILE = 'vscode-settings.json';

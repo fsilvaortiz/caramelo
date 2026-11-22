@@ -22,6 +22,22 @@ specs/006-agentic-tool-calling/
 
 Each phase has a CodeLens approval bar at the top of its document. Approving moves the phase to `approved` and unlocks the next; regenerating an approved phase marks downstream phases stale.
 
+## Quick Spec — for small changes
+
+The full flow is right for new features. For a bug fix, a small enhancement or a refactor, pick **Quick** in the **New Spec** form and describe the change in one sentence:
+
+1. One generation writes a short `spec.md` (problem, intended change, acceptance), `plan.md` (approach, files to change, risks, test strategy) and `tasks.md` (1–8 tasks).
+2. With a tool-calling provider (Claude, OpenAI, Copilot, …), the agent first explores your code with read-only tools, so the plan names real files. It cannot change files or run commands while writing the spec.
+3. Review the three documents and click **Approve** once. All three phases are approved together.
+4. Click **Implement**. The tasks run exactly as in the full flow, covered by the git safety stash and reported in one summary.
+
+Behaviour to know:
+
+- **Too big for a quick spec?** If the change needs more than 8 tasks or several independent features, Caramelo writes nothing and offers **Create full spec instead**.
+- **Grows halfway?** **Promote to full spec** keeps the documents and switches to one approval per phase.
+- **Spec Kit compatible.** A quick spec is a normal Spec Kit folder; the mode is stored only in `.caramelo-meta.json`. Quick specs show a *quick* badge in the sidebar and the Workflow Map.
+- **Turning it off.** Set `caramelo.quickSpec.enabled` to `false` to require the full flow in a workspace.
+
 ## Phase 1 — Requirements (`spec.md`)
 
 A user-story spec built from the feature name, the description you typed when creating the spec (or the imported Jira issue), and your constitution. **Text-only generation** — there's no code to inspect yet, so the agent path is skipped here intentionally.

@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **Quick Spec** for small changes. Pick **Quick** in the New Spec form and describe the change in one sentence. One generation produces a short `spec.md`, `plan.md` and `tasks.md` (1–8 tasks), approved with a single **Approve**; **Implement** then runs the tasks as usual.
+  - With a tool-calling provider, the agent first explores the codebase with read-only tools (`grep`, `glob`, `list_dir`, `file_read`), so the plan names real files. It cannot write files or run commands while doing so.
+  - If the change is too big, the sidebar says so and offers **Create full spec instead**. **Promote to full spec** switches any quick spec to the three-phase flow and keeps its documents.
+  - Quick specs are plain Spec Kit folders; the mode lives only in `.caramelo-meta.json`. They are marked *quick* in the sidebar and the Workflow Map.
+  - Turn the mode off for a workspace with `caramelo.quickSpec.enabled`.
+  - Constitution amended to 1.2.0: a quick spec has one explicit approval gate for its three documents.
+
 ## [0.5.1] - 2026-11-18
 
 **Run the whole spec-driven flow without repeated questions.** Parallel `[P]` tasks no longer cancel each other, every question (shell commands, file writes, optional hooks) has an "always" answer, Run All Tasks reports one summary, and the Workflow Map no longer runs script from a spec folder name.

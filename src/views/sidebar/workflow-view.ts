@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 import { SPECS_DIR_NAME, PHASE_FILES, COMMAND_IDS } from '../../constants.js';
+import { getQuickSpecNotice, isQuickSpecEnabled, isQuickSpecGenerating } from '../../commands/quick-spec.js';
 import { isObject, safeJsonParse } from '../../utils/safe-json.js';
 import { writeAnswersToSpec, type ClarificationQuestion } from '../../commands/clarify.js';
 import { loadHooks, groupHooksByEvent, setHookEnabled, HookChangedError } from '../../speckit/extensions.js';
@@ -40,7 +41,10 @@ interface ClarifySession {
 export type WebviewMsg =
   | { command: 'openConstitution' }
   | { command: 'syncConstitution' }
-  | { command: 'createSpec'; name: string; description: string }
+  | { command: 'createSpec'; name: string; description: string; mode?: 'full' | 'quick' }
+  | { command: 'approveQuickSpec'; specName: string }
+  | { command: 'promoteQuickSpec'; specName: string }
+  | { command: 'createFullInstead'; specName: string }
   | { command: 'runPhase'; specName: string; phaseType: string }
   | { command: 'approvePhase'; specName: string; phaseType: string }
   | { command: 'openFile'; path: string }
@@ -133,7 +137,17 @@ export class WorkflowViewProvider implements vscode.WebviewViewProvider, vscode.
         vscode.commands.executeCommand(COMMAND_IDS.syncConstitution);
         return;
       case 'createSpec':
-        this.handleCreateSpec(msg.name, msg.description);
+        this.handleCreateSpec(msg.name, msg.description, msg.mode);
+        return;
+      case 'approveQuickSpec':
+        vscode.commands.executeCommand(COMMAND_IDS.approveQuickSpec, msg.specName);
+        return;
+      case 'promoteQuickSpec':
+        vscode.commands.executeCommand(COMMAND_IDS.promoteQuickSpec, msg.specName);
+        return;
+      case 'createFullInstead':
+        void Promise.resolve(vscode.commands.executeCommand(COMMAND_IDS.promoteQuickSpec, msg.specName)).then(() =>
+          vscode.commands.executeCommand(COMMAND_IDS.runPhase, msg.specName, 'requirements'));
         return;
       case 'runPhase':
         vscode.commands.executeCommand(COMMAND_IDS.runPhase, msg.specName, msg.phaseType);
@@ -288,8 +302,16 @@ export class WorkflowViewProvider implements vscode.WebviewViewProvider, vscode.
     this.view.webview.html = this.getHtml();
   }
 
-  private handleCreateSpec(name: string, description: string): void {
+  private handleCreateSpec(name: string, description: string, mode: 'full' | 'quick' = 'full'): void {
     if (!this.workspaceUri) return;
+    if (mode === 'quick' && !isQuickSpecEnabled()) {
+      vscode.window.showWarningMessage('Quick Spec is turned off (caramelo.quickSpec.enabled). Create a full spec instead.');
+      return;
+    }
+    if (mode === 'quick' && !description.trim()) {
+      vscode.window.showWarningMessage('A quick spec needs a description of the change.');
+      return;
+    }
     if (!this.hasConstitution()) {
       vscode.window.showErrorMessage('Set up a Constitution first.', 'Set Up').then((a) => {
         if (a) vscode.commands.executeCommand(COMMAND_IDS.editConstitution);
@@ -304,10 +326,16 @@ export class WorkflowViewProvider implements vscode.WebviewViewProvider, vscode.
     if (!fs.existsSync(metaPath)) {
       const meta: Record<string, unknown> = { phases: { requirements: 'pending', design: 'pending', tasks: 'pending' } };
       if (description.trim()) meta.description = description.trim();
+      if (mode === 'quick') meta.mode = 'quick';
       fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2));
     }
     this.refresh();
     this.onSpecCreatedCallback?.(name);
+    if (mode === 'quick') {
+      // One step: generate spec, plan and tasks right away.
+      vscode.commands.executeCommand(COMMAND_IDS.generateQuickSpec, name);
+      return;
+    }
     vscode.window.showInformationMessage(`Spec "${name}" created.`, 'Generate Requirements').then((a) => {
       if (a) vscode.commands.executeCommand(COMMAND_IDS.runPhase, name, 'requirements');
     });
@@ -544,6 +572,10 @@ export class WorkflowViewProvider implements vscode.WebviewViewProvider, vscode.
       <div id="newSpecBody" style="display:none" class="new-spec-body">
         <input id="specName" class="input" placeholder="feature-name" onkeydown="if(event.key==='Enter')createSpec()" />
         <textarea id="specDesc" class="input textarea" placeholder="Brief description..."></textarea>
+        ${isQuickSpecEnabled() ? `<div class="mode-toggle" role="radiogroup" aria-label="Spec mode">
+          <label title="Requirements → Design → Tasks, each approved separately"><input type="radio" name="specMode" value="full" checked /> Full</label>
+          <label title="One description → a short spec, plan and task list, approved in one step. For bug fixes and small changes."><input type="radio" name="specMode" value="quick" /> Quick</label>
+        </div>` : ''}
         <button class="btn-primary" onclick="createSpec()">Create</button>
         ${this.hasJiraProvider() ? '<button class="btn-jira" onclick="msg(\'createSpecFromJira\')">From Jira</button>' : ''}
       </div>
@@ -666,16 +698,81 @@ export class WorkflowViewProvider implements vscode.WebviewViewProvider, vscode.
       ? `<span class="jira-badge" onclick="msg('openExternal',{url:'${esc(meta.jira.url)}'})">${escHtml(meta.jira.key)}</span>`
       : '';
 
+    const isQuick = meta.mode === 'quick';
+    const quickBadge = isQuick
+      ? '<span class="quick-badge" title="Quick spec: spec, plan and tasks approved in one step">quick</span>'
+      : '';
+    const bodyHtml = isQuick ? this.renderQuickPhases(spec) : `<div class="phases">${phasesHtml}</div>`;
+
     const isCollapsed = this.collapsedSpecs.has(spec.name);
     const toggleIcon = isCollapsed ? '▸' : '▾';
 
     return `<div class="spec-card ${isCollapsed ? 'collapsed' : ''}">
       <div class="spec-top" onclick="msg('toggleSpec',{name:'${esc(spec.name)}'})" style="cursor:pointer">
         <span class="spec-toggle">${toggleIcon}</span>
-        <div class="spec-name">${spec.name} ${jiraBadge}</div>
+        <div class="spec-name">${escHtml(spec.name)} ${quickBadge}${jiraBadge}</div>
         ${ringHtml}
       </div>
-      ${isCollapsed ? '' : `<div class="phases">${phasesHtml}</div>${tasksHtml}`}
+      ${isCollapsed ? '' : `${bodyHtml}${tasksHtml}`}
+    </div>`;
+  }
+
+  /**
+   * A quick spec's three documents move together: one generating state,
+   * one Approve, then Implement. Failures of the last generation show
+   * inline (Principle II: no modal).
+   */
+  private renderQuickPhases(spec: SpecData): string {
+    const n = esc(spec.name);
+    const statuses = spec.phases.map((p) => p.status);
+    const tasksPhase = spec.phases.find((p) => p.type === 'tasks')!;
+    const openLinks = spec.phases
+      .filter((p) => fs.existsSync(p.filePath))
+      .map((p) => `<button class="phase-btn-sm" onclick="msg('openFile',{path:'${esc(p.filePath)}'})">${escHtml(path.basename(p.filePath))}</button>`)
+      .join('');
+    const promote = `<button class="phase-btn-sm" title="Continue with the full Requirements → Design → Tasks flow, keeping these documents" onclick="msg('promoteQuickSpec',{specName:'${n}'})">Promote to full spec</button>`;
+    const regenerate = `<button class="phase-btn-sm" title="Regenerate spec, plan and tasks" onclick="msg('runPhase',{specName:'${n}',phaseType:'requirements'})">⟳</button>`;
+
+    const notice = getQuickSpecNotice(spec.name);
+    let noticeHtml = '';
+    if (notice?.kind === 'too_large') {
+      noticeHtml = `<div class="quick-notice">⚠ Too large for a quick spec: ${escHtml(notice.reason)}
+        <button class="phase-btn generate" onclick="msg('createFullInstead',{specName:'${n}'})">Create full spec instead</button></div>`;
+    } else if (notice?.kind === 'invalid') {
+      noticeHtml = `<div class="quick-notice">✗ The model's answer was not a valid quick spec: ${escHtml(notice.problems.join('; '))}</div>`;
+    } else if (notice?.kind === 'error') {
+      noticeHtml = `<div class="quick-notice">✗ ${escHtml(notice.message)}</div>`;
+    }
+
+    let state: string;
+    let actions: string;
+    if (isQuickSpecGenerating(spec.name) || statuses.includes('generating')) {
+      state = '⟳ Generating quick spec…';
+      actions = '<span class="phase-generating-text">See the Caramelo output for progress</span>';
+    } else if (statuses.every((s) => s === 'approved')) {
+      const { total, completed } = spec.taskStats;
+      state = total > 0 && completed === total ? '✓ Done' : '✓ Approved';
+      const implement = total > 0 && completed < total
+        ? `<button class="phase-btn implement" onclick="msg('runAllTasks',{path:'${esc(tasksPhase.filePath)}'})">▶ Implement</button>`
+        : '';
+      const converge = `<button class="phase-btn-sm" title="Check the code against spec, plan and tasks" onclick="msg('convergeTasks',{specName:'${n}'})">⟲ Converge</button>`;
+      actions = `${implement}${converge}${openLinks}${regenerate}${promote}`;
+    } else if (statuses.every((s) => s === 'pending-approval' || s === 'approved')) {
+      state = '● Review spec, plan and tasks';
+      actions = `<button class="phase-btn approve" onclick="msg('approveQuickSpec',{specName:'${n}'})">Approve</button>${openLinks}${regenerate}${promote}`;
+    } else {
+      state = '○ Not generated';
+      actions = `<button class="phase-btn generate" onclick="msg('runPhase',{specName:'${n}',phaseType:'requirements'})">Generate</button>${promote}`;
+    }
+
+    return `<div class="phases quick-phases">
+      <div class="phase-step">
+        <div class="phase-header">
+          <span class="phase-label">${state}</span>
+        </div>
+        <div class="phase-actions quick-actions">${actions}</div>
+        ${noticeHtml}
+      </div>
     </div>`;
   }
 
@@ -756,7 +853,7 @@ export class WorkflowViewProvider implements vscode.WebviewViewProvider, vscode.
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  private readMeta(dir: string): { phases: Record<string, string>; jira?: { key: string; url: string; boardName: string } } {
+  private readMeta(dir: string): { phases: Record<string, string>; jira?: { key: string; url: string; boardName: string }; mode?: 'quick' } {
     let raw: string;
     try {
       raw = fs.readFileSync(path.join(dir, '.caramelo-meta.json'), 'utf-8');
@@ -769,7 +866,7 @@ export class WorkflowViewProvider implements vscode.WebviewViewProvider, vscode.
     const jira = isObject(data.jira)
       ? (data.jira as { key: string; url: string; boardName: string })
       : undefined;
-    return { phases, jira };
+    return { phases, jira, ...(data.mode === 'quick' ? { mode: 'quick' as const } : {}) };
   }
 }
 
@@ -824,7 +921,13 @@ export function parseWebviewMsg(raw: unknown): WebviewMsg | null {
     case 'createSpec':
       if (!isNonEmptyStr(m.name)) return null;
       if (typeof m.description !== 'string') return null;
-      return { command: 'createSpec', name: m.name, description: m.description };
+      if (m.mode !== undefined && m.mode !== 'full' && m.mode !== 'quick') return null;
+      return { command: 'createSpec', name: m.name, description: m.description, mode: m.mode === 'quick' ? 'quick' : 'full' };
+    case 'approveQuickSpec':
+    case 'promoteQuickSpec':
+    case 'createFullInstead':
+      if (!isNonEmptyStr(m.specName)) return null;
+      return { command: cmd, specName: m.specName };
     case 'runPhase':
     case 'approvePhase':
       if (!isNonEmptyStr(m.specName)) return null;
@@ -885,8 +988,11 @@ function toggle(id) {
 function createSpec() {
   const name = document.getElementById('specName').value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const desc = document.getElementById('specDesc').value.trim();
+  const modeEl = document.querySelector('input[name="specMode"]:checked');
+  const mode = modeEl ? modeEl.value : 'full';
   if (!name) { document.getElementById('specName').style.borderColor = '#f44'; return; }
-  msg('createSpec', { name, description: desc });
+  if (mode === 'quick' && !desc) { document.getElementById('specDesc').style.borderColor = '#f44'; return; }
+  msg('createSpec', { name, description: desc, mode });
   document.getElementById('specName').value = '';
   document.getElementById('specDesc').value = '';
   document.getElementById('newSpecBody').style.display = 'none';
@@ -1078,6 +1184,18 @@ body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); 
   background: #0052CC; color: white; cursor: pointer; margin-left: 4px; vertical-align: middle;
 }
 .jira-badge:hover { background: #0065FF; }
+.quick-badge {
+  display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 0.7em; font-weight: 600;
+  background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); margin-left: 4px; vertical-align: middle;
+}
+.mode-toggle { display: flex; gap: 12px; margin: 4px 0 6px; font-size: 0.9em; }
+.mode-toggle label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.quick-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.quick-notice {
+  margin-top: 6px; padding: 6px 8px; border-radius: 3px; font-size: 0.9em;
+  background: var(--vscode-inputValidation-warningBackground); border: 1px solid var(--vscode-inputValidation-warningBorder);
+}
+.quick-notice .phase-btn { margin-top: 4px; }
 .btn-jira {
   width: 100%; padding: 6px; margin-top: 4px; border: 1px solid #0052CC; border-radius: 4px;
   background: transparent; color: #0052CC; cursor: pointer; font-size: 0.9em; font-weight: 600;

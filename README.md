@@ -32,6 +32,7 @@
 
 - **Unified sidebar** — providers, constitution, specs, progress, and task checklist in one panel
 - **Sequential phase flow** with approval gates: Requirements → Design → Tasks
+- **Quick Spec** — for bug fixes and small changes: one sentence → a short spec, plan and task list in one step, one approval, then implement. The agent reads the real code first. Promote to the full flow any time
 - **Constitution editor** — visual form with AI generation (describe your project, LLM suggests principles)
 - **Central constitution** — follow a constitution kept in a Git repository (one source for many projects); Caramelo keeps `constitution.md` as an exact copy and offers a one-click sync when it changes
 - **Workflow DAG** — interactive graph showing all specs and their phase statuses

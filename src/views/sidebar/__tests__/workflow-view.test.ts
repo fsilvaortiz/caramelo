@@ -66,7 +66,19 @@ describe('parseWebviewMsg', () => {
   it('accepts createSpec with empty description (only name is required)', () => {
     expect(
       parseWebviewMsg({ command: 'createSpec', name: 'foo', description: '' }),
-    ).toEqual({ command: 'createSpec', name: 'foo', description: '' });
+    ).toEqual({ command: 'createSpec', name: 'foo', description: '', mode: 'full' });
+  });
+
+  it('createSpec carries the Quick mode and rejects unknown modes', () => {
+    expect(parseWebviewMsg({ command: 'createSpec', name: 'foo', description: 'fix it', mode: 'quick' }))
+      .toEqual({ command: 'createSpec', name: 'foo', description: 'fix it', mode: 'quick' });
+    expect(parseWebviewMsg({ command: 'createSpec', name: 'foo', description: '', mode: 'turbo' })).toBeNull();
+  });
+
+  it.each(['approveQuickSpec', 'promoteQuickSpec', 'createFullInstead'])('%s requires a specName', (command) => {
+    expect(parseWebviewMsg({ command, specName: 'foo' })).toEqual({ command, specName: 'foo' });
+    expect(parseWebviewMsg({ command })).toBeNull();
+    expect(parseWebviewMsg({ command, specName: 42 })).toBeNull();
   });
 
   it('rejects toggleTask with negative line', () => {
@@ -217,5 +229,77 @@ describe('WorkflowViewProvider — clarify session', () => {
     expect(showErrSpy).toHaveBeenCalledWith(
       expect.stringContaining('failed to write clarifications'),
     );
+  });
+});
+
+describe('WorkflowViewProvider — quick specs', () => {
+  let ws: string;
+  const render = (v: WorkflowViewProvider) => (v as unknown as { getHtml(): string }).getHtml();
+
+  function seedQuick(phases: Record<string, string>, files: string[] = [], tasks = '- [ ] T001 Do it in src/a.ts\n') {
+    const dir = path.join(ws, 'specs', 'fix-email');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, '.caramelo-meta.json'), JSON.stringify({ phases, mode: 'quick', description: 'fix it' }));
+    for (const f of files) fs.writeFileSync(path.join(dir, f), f === 'tasks.md' ? tasks : `# ${f}\n`);
+    return dir;
+  }
+
+  beforeEach(() => {
+    ws = fs.mkdtempSync(path.join(os.tmpdir(), 'caramelo-quickview-'));
+    fs.mkdirSync(path.join(ws, '.specify', 'memory'), { recursive: true });
+    fs.writeFileSync(path.join(ws, '.specify', 'memory', 'constitution.md'), '# Constitution\n\n## I. Ship\n');
+    (vscode.workspace as { workspaceFolders: unknown }).workspaceFolders = [{ uri: { fsPath: ws } }];
+  });
+  afterEach(() => {
+    (vscode.workspace as { workspaceFolders: unknown }).workspaceFolders = undefined;
+    vi.restoreAllMocks();
+    fs.rmSync(ws, { recursive: true, force: true });
+  });
+
+  it('offers Full | Quick in the New Spec form', () => {
+    const html = render(new WorkflowViewProvider({ fsPath: ws } as unknown as vscode.Uri));
+    expect(html).toContain('name="specMode" value="quick"');
+  });
+
+  it('hides Quick when caramelo.quickSpec.enabled is false', () => {
+    vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({
+      get: (k: string, d?: unknown) => (k === 'caramelo.quickSpec.enabled' ? false : d),
+      update: async () => { /* noop */ },
+      inspect: () => undefined,
+    } as never);
+    const html = render(new WorkflowViewProvider({ fsPath: ws } as unknown as vscode.Uri));
+    expect(html).not.toContain('value="quick"');
+  });
+
+  it('shows the quick badge and a single Approve while the documents await review', () => {
+    seedQuick({ requirements: 'pending-approval', design: 'pending-approval', tasks: 'pending-approval' }, ['spec.md', 'plan.md', 'tasks.md']);
+    const html = render(new WorkflowViewProvider({ fsPath: ws } as unknown as vscode.Uri));
+    expect(html).toContain('class="quick-badge"');
+    expect(html.match(/msg\('approveQuickSpec'/g)).toHaveLength(1);
+    expect(html).not.toContain("msg('approvePhase'");
+    expect(html).toContain("msg('promoteQuickSpec'");
+  });
+
+  it('shows Implement once approved and pending tasks remain', () => {
+    seedQuick({ requirements: 'approved', design: 'approved', tasks: 'approved' }, ['spec.md', 'plan.md', 'tasks.md']);
+    const html = render(new WorkflowViewProvider({ fsPath: ws } as unknown as vscode.Uri));
+    expect(html).toContain('▶ Implement');
+    expect(html).not.toContain("msg('approveQuickSpec'");
+  });
+
+  it('shows Generate for a quick spec that has no documents yet', () => {
+    seedQuick({ requirements: 'pending', design: 'pending', tasks: 'pending' });
+    const html = render(new WorkflowViewProvider({ fsPath: ws } as unknown as vscode.Uri));
+    expect(html).toContain('○ Not generated');
+    expect(html).toContain("msg('runPhase',{specName:'fix-email',phaseType:'requirements'})");
+  });
+
+  it('escapes the spec name in the card title', () => {
+    const dir = path.join(ws, 'specs', '<b>x');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, '.caramelo-meta.json'), JSON.stringify({ phases: {}, mode: 'quick' }));
+    const html = render(new WorkflowViewProvider({ fsPath: ws } as unknown as vscode.Uri));
+    expect(html).toContain('<div class="spec-name">&lt;b&gt;x');
+    expect(html).not.toContain('<div class="spec-name"><b>x');
   });
 });

@@ -19,6 +19,7 @@ import { convergeTasks } from './commands/converge.js';
 import { approvePhase } from './commands/approve-phase.js';
 import { startTask } from './commands/start-task.js';
 import { runAllTasks } from './commands/run-all-tasks.js';
+import { approveQuickSpec, generateQuickSpec, promoteQuickSpec } from './commands/quick-spec.js';
 import { syncTemplates } from './commands/sync-templates.js';
 import { applyVsCodeSettings } from './commands/apply-vscode-settings.js';
 import { editConstitution } from './commands/edit-constitution.js';
@@ -182,6 +183,36 @@ export function activate(context: vscode.ExtensionContext): CarameloApi {
   };
   registry.onDidChangeActiveProvider(updateStatusBar);
   updateStatusBar();
+
+  // Quick Spec (specs/013-quick-spec)
+  const quickSpecDeps = (ws: SpecWorkspace) => ({
+    workspace: ws,
+    registry,
+    refresh: () => {
+      workflowView.refresh();
+      phaseActionsProvider.fireRefresh();
+      editorContext.update();
+    },
+  });
+  const quickSpecName = (arg: string | { spec: { name: string } }): string | undefined =>
+    typeof arg === 'string' ? arg : arg?.spec?.name;
+  context.subscriptions.push(
+    vscode.commands.registerCommand(COMMAND_IDS.generateQuickSpec, (arg: string | { spec: { name: string } }) => {
+      const sn = quickSpecName(arg);
+      if (!specWorkspace || !sn) return;
+      return generateQuickSpec(sn, quickSpecDeps(specWorkspace));
+    }),
+    vscode.commands.registerCommand(COMMAND_IDS.approveQuickSpec, (arg: string | { spec: { name: string } }) => {
+      const sn = quickSpecName(arg);
+      if (!specWorkspace || !sn) return;
+      return approveQuickSpec(sn, quickSpecDeps(specWorkspace));
+    }),
+    vscode.commands.registerCommand(COMMAND_IDS.promoteQuickSpec, (arg: string | { spec: { name: string } }) => {
+      const sn = quickSpecName(arg);
+      if (!specWorkspace || !sn) return;
+      return promoteQuickSpec(sn, quickSpecDeps(specWorkspace));
+    }),
+  );
 
   // Commands
   context.subscriptions.push(

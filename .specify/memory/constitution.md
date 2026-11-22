@@ -1,5 +1,20 @@
 <!--
-SYNC IMPACT REPORT (1.1.0)
+SYNC IMPACT REPORT (1.2.0)
+==========================
+Version change: 1.1.0 → 1.2.0 (MINOR — materially expands the Phase
+gates rule in Development Workflow & Quality Gates).
+
+Modified sections:
+  - Development Workflow & Quality Gates → Phase gates: a quick spec
+    (specs/013-quick-spec) approves its three short documents in ONE
+    explicit gate; full specs keep one gate per phase. Promoting a quick
+    spec restores per-phase gates.
+
+Templates requiring updates: none.
+
+Follow-up TODOs: none.
+
+PREVIOUS REPORT (1.1.0)
 ==========================
 Version change: 1.0.0 → 1.1.0 (MINOR — materially expands Principle VII
 guidance; first amendment after public release).
@@ -348,7 +363,12 @@ running the command by hand.
   sufficient for UI-affecting changes.
 - **Phase gates.** Each Spec Kit phase (Requirements → Design → Tasks
   → Implementation) MUST be explicitly approved before the next
-  unlocks; regeneration marks downstream phases stale.
+  unlocks; regeneration marks downstream phases stale. Exception: a
+  quick spec (one generation producing short spec, plan and tasks for a
+  small change) is approved in ONE explicit gate covering all three
+  documents, which the user reviews together before Implementation.
+  No path may approve any phase without an explicit user action, and a
+  promoted quick spec returns to one gate per phase.
 - **Capability-based review.** Any new use of `provider.type ===
   '…'` or equivalent string dispatch in business logic is a PR
   blocker; route through a capability flag (Principle VI).
@@ -405,4 +425,4 @@ and rejected. Runtime development guidance lives in `CLAUDE.md` (auto-
 generated) and `CONTRIBUTING.md`; both must stay consistent with this
 file.
 
-**Version**: 1.1.0 | **Ratified**: 2026-04-23 | **Last Amended**: 2026-11-13
+**Version**: 1.2.0 | **Ratified**: 2026-04-23 | **Last Amended**: 2026-11-22

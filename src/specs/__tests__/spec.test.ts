@@ -14,6 +14,10 @@ import {
   writeMetadata,
   findSpecForFile,
   readSpecDescription,
+  readSpecMode,
+  writeSpecMode,
+  wasPromotedFromQuick,
+  setAllPhaseStatuses,
 } from '../spec.js';
 
 let tmpDir: string;
@@ -289,5 +293,48 @@ describe('readSpecDescription', () => {
     }
     fs.writeFileSync(path.join(tmpDir, META_FILE_NAME), '{bad');
     expect(readSpecDescription(tmpDir)).toBeUndefined();
+  });
+});
+
+describe('spec mode (quick specs)', () => {
+  it('treats specs without a mode as full', () => {
+    writeMetadata(path.join(tmpDir, META_FILE_NAME), { requirements: 'pending', design: 'pending', tasks: 'pending' });
+    expect(readSpecMode(tmpDir)).toBe('full');
+    expect(readSpecMode(path.join(tmpDir, 'missing'))).toBe('full');
+  });
+
+  it('writes the mode without losing other meta fields', () => {
+    const metaPath = path.join(tmpDir, META_FILE_NAME);
+    fs.writeFileSync(metaPath, JSON.stringify({ phases: { requirements: 'approved', design: 'pending', tasks: 'pending' }, description: 'fix it', jira: { key: 'A-1' } }));
+    writeSpecMode(tmpDir, 'quick');
+    expect(readSpecMode(tmpDir)).toBe('quick');
+    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    expect(meta).toMatchObject({ description: 'fix it', jira: { key: 'A-1' }, phases: { requirements: 'approved' } });
+    expect(wasPromotedFromQuick(tmpDir)).toBe(false);
+  });
+
+  it('records promotion', () => {
+    writeSpecMode(tmpDir, 'quick');
+    writeSpecMode(tmpDir, 'full', 'quick');
+    expect(readSpecMode(tmpDir)).toBe('full');
+    expect(wasPromotedFromQuick(tmpDir)).toBe(true);
+  });
+
+  it('keeps the mode when phase statuses are written afterwards', () => {
+    writeSpecMode(tmpDir, 'quick');
+    const spec = buildSpec('s', tmpDir);
+    setPhaseStatus(spec, 'design', 'approved');
+    expect(readSpecMode(tmpDir)).toBe('quick');
+  });
+
+  it('setAllPhaseStatuses writes all three phases at once', () => {
+    writeSpecMode(tmpDir, 'quick');
+    const spec = buildSpec('s', tmpDir);
+    setAllPhaseStatuses(spec, 'approved');
+    expect(parseMetadata(path.join(tmpDir, META_FILE_NAME))).toEqual({ requirements: 'approved', design: 'approved', tasks: 'approved' });
+    expect(spec.phases.every((p) => p.status === 'approved')).toBe(true);
+    setAllPhaseStatuses(spec, { requirements: 'pending-approval', design: 'pending', tasks: 'pending' });
+    expect(getPhaseStatus(spec, 'requirements')).toBe('pending-approval');
+    expect(readSpecMode(tmpDir)).toBe('quick');
   });
 });
