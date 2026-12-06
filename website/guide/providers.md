@@ -73,6 +73,15 @@ The dot beside each provider:
 
 A green dot means the model exists, your credentials reach it, and the streaming endpoint accepts a request — the same code path a real generation will exercise.
 
+## Rate limits and transient errors
+
+Requests that fail with 429 (rate limit), 408, 500, 502, 503, 504 or a network error are retried automatically before any content arrives, so nothing is generated twice. Caramelo waits as long as the server's `Retry-After` asks, otherwise it backs off exponentially with jitter. The status bar shows `HTTP 429, retrying in 5s (2/4)`, and cancelling stops the wait at once. Authentication and request errors (400, 401, 403, 404, 422) are never retried. If every attempt fails, the error says how many attempts were made and what to do next.
+
+| Setting | Default | |
+|---|---|---|
+| `caramelo.retry.maxRetries` | `3` | Retries after the first attempt; `0` turns retries off. |
+| `caramelo.retry.maxDelaySeconds` | `30` | Longest single wait, including `Retry-After`. |
+
 ## Secrets
 
 API keys are stored in VS Code's **SecretStorage**, never in `settings.json`, spec markdown, or `.caramelo-meta.json`. The redacting logger strips bearer/basic tokens, authorisation headers, and URL-embedded credentials before any log line reaches the OutputChannel — including tool-call arguments and results in the agent loop.

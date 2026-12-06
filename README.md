@@ -43,6 +43,8 @@
 ### LLM Agnostic
 
 - **Any provider**: GitHub Copilot, Claude, OpenAI, Gemini, Ollama, Groq, LM Studio, or any OpenAI-compatible endpoint
+- **Zero-config start** — with GitHub Copilot installed and no provider configured, Caramelo uses Copilot right away; the **Get started** walkthrough guides the first spec
+- **Resilient requests** — rate limits (429) and transient errors are retried automatically, honouring `Retry-After`
 - **Multiple providers** configured simultaneously — switch by clicking the dot indicator
 - **Auto-detect models** — available models fetched from provider API, or enter manually
 - **Inline editing** — click provider name, model, or auth settings to edit directly in the sidebar
@@ -95,6 +97,10 @@
 ### From VS Code Marketplace
 
 Search for **"Caramelo"** in the Extensions panel, or install from the [Marketplace page](https://marketplace.visualstudio.com/items?itemName=fsilvaortiz.caramelo).
+
+### Cursor, Windsurf, VSCodium and other VS Code forks
+
+Install from [Open VSX](https://open-vsx.org/extension/fsilvaortiz/caramelo).
 
 ### From VSIX
 

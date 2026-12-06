@@ -4,12 +4,21 @@
 
 ### Added
 
+- **Zero-config start with GitHub Copilot.** With no LLM provider configured and Copilot installed, Caramelo adds Copilot (preferring Claude Sonnet, then newer GPT models), makes it active and says so once. It runs once per user, so removing that provider is respected.
+- **Getting-started walkthrough** on the VS Code Welcome page (or **Caramelo: Get Started**): choose a provider, set the constitution, create a first spec (Quick or Full), implement and converge.
+- **Automatic retries for LLM requests.** 429, 408, 5xx and network errors are retried before any content arrives, following `Retry-After` or exponential backoff with jitter. The status bar shows the wait, cancelling stops it, and the final error names the attempts and a next step. Configure with `caramelo.retry.maxRetries` (3) and `caramelo.retry.maxDelaySeconds` (30).
+- **The agent's shell works on Windows.** `cmd.exe` by default, or any shell in `caramelo.agent.shell` (`pwsh`, Git Bash, `zsh`, …). The model and the approval dialog are told which shell is in use.
+- **Published to Open VSX** (when the `OVSX_PAT` secret is set) for Cursor, Windsurf, VSCodium and other VS Code forks.
 - **Quick Spec** for small changes. Pick **Quick** in the New Spec form and describe the change in one sentence. One generation produces a short `spec.md`, `plan.md` and `tasks.md` (1–8 tasks), approved with a single **Approve**; **Implement** then runs the tasks as usual.
   - With a tool-calling provider, the agent first explores the codebase with read-only tools (`grep`, `glob`, `list_dir`, `file_read`), so the plan names real files. It cannot write files or run commands while doing so.
   - If the change is too big, the sidebar says so and offers **Create full spec instead**. **Promote to full spec** switches any quick spec to the three-phase flow and keeps its documents.
   - Quick specs are plain Spec Kit folders; the mode lives only in `.caramelo-meta.json`. They are marked *quick* in the sidebar and the Workflow Map.
   - Turn the mode off for a workspace with `caramelo.quickSpec.enabled`.
   - Constitution amended to 1.2.0: a quick spec has one explicit approval gate for its three documents.
+
+### Fixed
+
+- **Timeouts and cancel left processes running.** Killing a shell command only stopped the shell, so its children (`npm` → `node`, test runners) kept running. The whole process tree is now killed (process group on macOS/Linux, `taskkill /T` on Windows).
 
 ## [0.5.1] - 2026-11-18
 

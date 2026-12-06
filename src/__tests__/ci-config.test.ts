@@ -36,4 +36,21 @@ describe('CI configuration', () => {
     expect(job.env.VSCE_PAT).toBe('${{ secrets.VSCE_PAT }}');
     expect(steps.indexOf(publish)).toBeGreaterThan(steps.indexOf(pkgStep));
   });
+
+  it('release publishes the same .vsix to Open VSX only with OVSX_PAT, with a pinned ovsx', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf-8'));
+    expect(pkg.devDependencies.ovsx, 'ovsx must be a pinned devDependency, not fetched by npx').toBeDefined();
+
+    const release = YAML.parse(fs.readFileSync(path.join(root, '.github', 'workflows', 'release.yml'), 'utf-8'));
+    const job = release.jobs.package;
+    const steps: Array<{ name?: string; run?: string; if?: string }> = job.steps;
+    const pkgStep = steps.find((s) => s.run?.includes('vsce package'))!;
+    const ovsx = steps.find((s) => s.run?.includes('ovsx publish'))!;
+    expect(ovsx.run).toContain('--packagePath "$VSIX_NAME"');
+    expect(ovsx.run).toContain('--skip-duplicate');
+    expect(ovsx.run, 'the token comes from OVSX_PAT, never the command line').not.toMatch(/--pat|\s-p\s/);
+    expect(ovsx.if).toBe("env.OVSX_PAT != ''");
+    expect(job.env.OVSX_PAT).toBe('${{ secrets.OVSX_PAT }}');
+    expect(steps.indexOf(ovsx)).toBeGreaterThan(steps.indexOf(pkgStep));
+  });
 });
