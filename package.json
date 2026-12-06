@@ -77,6 +77,10 @@
     ],
     "commands": [
       {
+        "command": "caramelo.getStarted",
+        "title": "Caramelo: Get Started"
+      },
+      {
         "command": "caramelo.newSpec",
         "title": "Caramelo: New Spec",
         "icon": "$(add)"
@@ -447,7 +451,62 @@
           "description": "How write/bash tool calls are approved. auto-reads-batched-writes: reads auto-run, writes are batched per turn. per-call: every non-read prompts individually. auto-all: writes run without prompts — relies on the git safety stash to recover. In every mode bash prompts unless allowed by caramelo.agent.bashAllowList, caramelo.agent.autoApproveReadOnlyBash or the session choice."
         }
       }
-    }
+    },
+    "walkthroughs": [
+      {
+        "id": "caramelo.gettingStarted",
+        "title": "Get started with Caramelo",
+        "description": "Spec-driven development with any LLM: from an idea to verified code in a few clicks.",
+        "steps": [
+          {
+            "id": "provider",
+            "title": "Choose an AI provider",
+            "description": "Use GitHub Copilot with no setup, or add Claude, OpenAI, Ollama or any OpenAI-compatible endpoint.\n[Open Providers](command:caramelo.providers.focus)",
+            "media": {
+              "markdown": "resources/walkthrough/provider.md"
+            },
+            "completionEvents": [
+              "onView:caramelo.providers",
+              "onContext:caramelo.hasActiveProvider"
+            ]
+          },
+          {
+            "id": "constitution",
+            "title": "Set your project principles",
+            "description": "The constitution is the set of rules every spec and change must follow. Let the AI draft it from one sentence.\n[Edit Constitution](command:caramelo.editConstitution)",
+            "media": {
+              "markdown": "resources/walkthrough/constitution.md"
+            },
+            "completionEvents": [
+              "onCommand:caramelo.editConstitution"
+            ]
+          },
+          {
+            "id": "firstSpec",
+            "title": "Create your first spec",
+            "description": "Use Quick for a bug fix or small change (one approval), Full for a new feature.\n[Open the Caramelo sidebar](command:caramelo.workflow.focus)",
+            "media": {
+              "markdown": "resources/walkthrough/first-spec.md"
+            },
+            "completionEvents": [
+              "onCommand:caramelo.generateQuickSpec",
+              "onCommand:caramelo.runPhase"
+            ]
+          },
+          {
+            "id": "implement",
+            "title": "Implement and verify",
+            "description": "Run every task with one click, protected by a git safety stash, then check the result with Converge.\n[Open the Caramelo sidebar](command:caramelo.workflow.focus)",
+            "media": {
+              "markdown": "resources/walkthrough/implement.md"
+            },
+            "completionEvents": [
+              "onCommand:caramelo.runAllTasks"
+            ]
+          }
+        ]
+      }
+    ]
   },
   "capabilities": {
     "untrustedWorkspaces": {

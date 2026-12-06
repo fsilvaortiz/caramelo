@@ -3,7 +3,8 @@ import * as path from 'path';
 import { ProviderRegistry } from './providers/registry.js';
 import { OpenAICompatibleProvider } from './providers/openai-compatible.js';
 import { ClaudeProvider } from './providers/claude.js';
-import { CopilotProvider } from './providers/copilot.js';
+import { CopilotProvider, getCopilotModels } from './providers/copilot.js';
+import { autoSetupCopilot } from './providers/auto-setup.js';
 import { ProvidersViewProvider } from './views/sidebar/providers-view.js';
 import { TaskCodeLensProvider } from './views/codelens/tasks-codelens.js';
 import { PhaseActionsCodeLensProvider } from './views/codelens/phase-actions-codelens.js';
@@ -87,6 +88,48 @@ export function activate(context: vscode.ExtensionContext): CarameloApi {
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(ProvidersViewProvider.viewType, providersView)
   );
+
+  // Zero-config start: no LLM provider yet + GitHub Copilot available →
+  // use Copilot right away. Copilot often registers its models after
+  // Caramelo activates, so retry when the model list changes. Never
+  // blocks activation; runs at most once per user.
+  const AUTO_SETUP_KEY = 'caramelo.autoSetup.copilotDone';
+  let autoSetupRunning = false;
+  const runCopilotAutoSetup = async (): Promise<void> => {
+    if (autoSetupRunning) return;
+    autoSetupRunning = true;
+    try {
+      const result = await autoSetupCopilot({
+        configuredProviders: () => vscode.workspace.getConfiguration().get<ProviderConfig[]>(SETTINGS_KEYS.providers) ?? [],
+        listCopilotModels: async () => (await getCopilotModels()).map((m) => ({ family: m.family, name: m.name })),
+        alreadyDone: () => context.globalState.get<boolean>(AUTO_SETUP_KEY) === true,
+        markDone: async () => { await context.globalState.update(AUTO_SETUP_KEY, true); },
+        addProvider: async (config) => {
+          const provider = new CopilotProvider(config.id, config.name, config.model);
+          await provider.authenticate().catch((err) => log.debug('copilot auto-setup authenticate failed:', err));
+          registry.register(provider);
+          const cfg = vscode.workspace.getConfiguration();
+          const existing = cfg.get<ProviderConfig[]>(SETTINGS_KEYS.providers) ?? [];
+          await cfg.update(SETTINGS_KEYS.providers, [...existing, config], vscode.ConfigurationTarget.Global);
+          await registry.setActive(config.id);
+          providersView.refresh();
+        },
+        notify: (message) => {
+          void vscode.window.showInformationMessage(message, 'Open Providers').then((a) => {
+            if (a) void vscode.commands.executeCommand('caramelo.providers.focus');
+          });
+        },
+      });
+      if (result !== 'no-copilot') lmWatcher?.dispose();
+    } catch (err) {
+      log.debug('copilot auto-setup failed:', err);
+    } finally {
+      autoSetupRunning = false;
+    }
+  };
+  const lmWatcher: vscode.Disposable | undefined = vscode.lm?.onDidChangeChatModels?.(() => void runCopilotAutoSetup());
+  if (lmWatcher) context.subscriptions.push(lmWatcher);
+  void runCopilotAutoSetup();
 
   // Spec Workspace
   const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
@@ -183,6 +226,17 @@ export function activate(context: vscode.ExtensionContext): CarameloApi {
   };
   registry.onDidChangeActiveProvider(updateStatusBar);
   updateStatusBar();
+
+  // Getting started walkthrough (contributes.walkthroughs).
+  context.subscriptions.push(
+    vscode.commands.registerCommand('caramelo.getStarted', () =>
+      vscode.commands.executeCommand('workbench.action.openWalkthrough', `${context.extension.id}#caramelo.gettingStarted`, false)),
+  );
+  // Walkthrough step "Choose an AI provider" completes once a provider is active.
+  const updateHasProviderContext = () =>
+    void vscode.commands.executeCommand('setContext', 'caramelo.hasActiveProvider', registry.activeProvider !== undefined);
+  updateHasProviderContext();
+  context.subscriptions.push(registry.onDidChangeActiveProvider(updateHasProviderContext));
 
   // Quick Spec (specs/013-quick-spec)
   const quickSpecDeps = (ws: SpecWorkspace) => ({
