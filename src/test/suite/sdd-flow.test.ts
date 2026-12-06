@@ -42,7 +42,7 @@ suite('Full SDD flow without needless interruptions (mock LLM server)', () => {
   ];
 
   suiteSetup(async function () {
-    if (process.platform === 'win32') this.skip(); // agent shell tool needs /bin/sh (spec 008)
+    if (process.platform === 'win32') this.skip(); // the scripted LLM uses POSIX commands (ls, pwd); Windows shell support is unit-tested in shell.test.ts
     this.timeout(60_000);
     const endpoint = await server.start();
     api = await getApi();

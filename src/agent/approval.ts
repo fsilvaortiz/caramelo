@@ -6,6 +6,7 @@ import type {
   ToolCallApproval,
 } from './types.js';
 import { checkAutoApproval, suggestRule } from './bash-allowlist.js';
+import { currentShell } from './tools/bash.js';
 import { getCarameloChannel } from '../utils/output-channel.js';
 import { redactString } from '../utils/log.js';
 
@@ -331,9 +332,11 @@ function defaultConfirmBash(): ApprovalHooks['confirmBash'] {
       `Caramelo agent wants to run:\n\n$ ${truncate(cmd, 300)}${cwd}`,
       {
         modal: true,
-        detail: rule
-          ? `"Always allow" saves "${rule}" to this workspace's ${BASH_ALLOW_LIST_SETTING} setting; commands starting with it will run without asking.`
-          : undefined,
+        detail:
+          `Shell: ${currentShell().name}` +
+          (rule
+            ? `\n\n"Always allow" saves "${rule}" to this workspace's ${BASH_ALLOW_LIST_SETTING} setting; commands starting with it will run without asking.`
+            : ''),
       },
       ...buttons,
     );

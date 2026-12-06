@@ -434,6 +434,11 @@
           "default": true,
           "description": "Expose a bash/exec tool to the agent. Bash calls require an approval prompt that shows the literal command, unless allowed by caramelo.agent.bashAllowList, caramelo.agent.autoApproveReadOnlyBash or \"don't ask again this session\". Disable to remove bash entirely from the tool list advertised to the model."
         },
+        "caramelo.agent.shell": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Shell used by the agent's `bash` tool. Empty uses the platform default: `/bin/sh` on macOS/Linux, `cmd.exe` on Windows. Examples: `pwsh`, `powershell.exe`, `C:\\\\Program Files\\\\Git\\\\bin\\\\bash.exe`, `/bin/zsh`. The model is told which shell it is using."
+        },
         "caramelo.agent.bashAllowList": {
           "type": "array",
           "items": {

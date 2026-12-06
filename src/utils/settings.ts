@@ -25,3 +25,9 @@ export function getRetryPolicy(): RetryPolicy {
     baseDelayMs: DEFAULT_RETRY_POLICY.baseDelayMs,
   };
 }
+
+/** `caramelo.agent.shell`: path or name of the shell for the agent's bash tool; empty = platform default. */
+export function getConfiguredShell(): string | undefined {
+  const raw = vscode.workspace.getConfiguration().get<string>('caramelo.agent.shell');
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : undefined;
+}

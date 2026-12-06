@@ -24,8 +24,8 @@ suite('Agent loop with a real provider against a mock LLM server', () => {
   const cfg = () => vscode.workspace.getConfiguration();
   let savedAgentLoop: unknown;
 
-  // The agent's shell tool runs `/bin/sh -c`, which does not exist on
-  // Windows yet (spec 008-cross-platform-agent-shell).
+  // The scripted LLM below uses POSIX commands (ls, pwd, echo > file). The
+  // shell tool itself works on Windows (cmd.exe), covered by shell.test.ts.
   const skipOnWindows = (ctx: Mocha.Context) => {
     if (process.platform === 'win32') ctx.skip();
   };

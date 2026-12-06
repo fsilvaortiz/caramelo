@@ -1,4 +1,5 @@
-import { spawn } from 'child_process';
+import { killTree, resolveShell, spawnShell, type ShellSpec } from './shell.js';
+import { getConfiguredShell } from '../../utils/settings.js';
 import type { Tool } from '../types.js';
 import { resolveInsideWorkspace } from './io.js';
 
@@ -12,19 +13,24 @@ export const bashTool: Tool<{
   timeout_ms?: number;
 }> = {
   name: 'bash',
-  description:
-    'Run a shell command via /bin/sh -c. The command is ALWAYS gated by a user ' +
-    'approval prompt showing the literal text. Runs with the workspace root as ' +
-    'CWD unless `cwd` (workspace-relative) is provided. Times out after 30 s by ' +
-    'default, hard max 120 s. stdout/stderr are each truncated to 10 KB and ' +
-    'returned with the exit code. Prefer file_read / file_edit / grep / glob ' +
-    'for filesystem operations — bash is only for running build/test commands ' +
-    'or inspecting environment that tools cannot reach.',
+  // A getter: the shell (and its syntax) depends on the platform and the
+  // caramelo.agent.shell setting, so the model is told what it talks to.
+  get description(): string {
+    const shell = currentShell();
+    return (
+      `Run a shell command with ${shell.name} — use ${shell.syntax}. The user approves ` +
+      'each command unless they allowed it in advance. Runs with the workspace root as ' +
+      'CWD unless `cwd` (workspace-relative) is provided. Times out after 30 s by ' +
+      'default, hard max 120 s. stdout/stderr are each truncated to 10 KB and ' +
+      'returned with the exit code. Prefer file_read / file_edit / grep / glob ' +
+      'for filesystem operations — bash is only for running build/test commands.'
+    );
+  },
   readOnly: false,
   inputSchema: {
     type: 'object',
     properties: {
-      command: { type: 'string', description: 'Shell command to run under /bin/sh -c.' },
+      command: { type: 'string', description: 'Shell command to run (see the tool description for the shell).' },
       cwd: { type: 'string', description: 'Workspace-relative working directory. Default: workspace root.' },
       timeout_ms: {
         type: 'integer',
@@ -52,10 +58,8 @@ export const bashTool: Tool<{
     );
 
     return await new Promise((resolve) => {
-      const child = spawn('/bin/sh', ['-c', input.command], {
-        cwd: cwdAbs,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
+      const shell = currentShell();
+      const child = spawnShell(shell, input.command, cwdAbs);
 
       let stdout = '';
       let stderr = '';
@@ -73,6 +77,7 @@ export const bashTool: Tool<{
         ctx.signal.removeEventListener('abort', onAbort);
         const tail = [
           `$ ${input.command}`,
+          `shell: ${shell.name}`,
           `cwd: ${cwdRel}`,
           `reason: ${result.reason}`,
           `exit_code: ${result.exitCode ?? '(signal)'}`,
@@ -113,25 +118,20 @@ export const bashTool: Tool<{
         });
       });
       child.on('error', (err) => {
-        finish({ exitCode: null, reason: 'error', error: err.message });
+        const e = err as NodeJS.ErrnoException;
+        const message = e.code === 'ENOENT'
+          ? `could not start ${shell.name} (${shell.file}): not found. Set caramelo.agent.shell to a shell that exists on this machine.`
+          : err.message;
+        finish({ exitCode: null, reason: 'error', error: message });
       });
       child.on('exit', (code) => {
         finish({ exitCode: code, reason: 'exit' });
       });
 
-      // SIGKILL on timeout/abort. If kill itself fails (EPERM on a
-      // process we no longer own, ESRCH if the child has already died)
-      // surface the error in the result rather than silently resolving
-      // — an orphaned child process is a real concern.
-      const killChild = (): string | undefined => {
-        try {
-          child.kill('SIGKILL');
-          return undefined;
-        } catch (err) {
-          const e = err as NodeJS.ErrnoException;
-          return `kill failed: ${e.code ?? 'EUNKNOWN'} ${e.message ?? String(err)}`;
-        }
-      };
+      // Kill the whole process tree on timeout/abort (a test runner's
+      // children included). If the kill cannot be issued, surface the
+      // error in the result — an orphaned process is a real concern.
+      const killChild = (): string | undefined => killTree(child);
 
       const timer = setTimeout(() => {
         const killErr = killChild();
@@ -146,3 +146,8 @@ export const bashTool: Tool<{
     });
   },
 };
+
+/** The shell for this machine and the `caramelo.agent.shell` setting. */
+export function currentShell(): ShellSpec {
+  return resolveShell(process.platform, getConfiguredShell());
+}
