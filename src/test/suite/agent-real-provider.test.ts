@@ -157,6 +157,31 @@ suite('Agent loop with a real provider against a mock LLM server', () => {
     }
   });
 
+  test('a 429 with Retry-After is retried transparently (specs/009)', async function () {
+    skipOnWindows(this);
+    this.timeout(30_000);
+    const spec = seedSpec({ files: { tasks: '- [ ] T1 Survive a rate limit\n' } });
+    let rateLimited = false;
+    const inner = shellThenDone(() => 'pwd');
+    server.setHandler((body) => {
+      if (!rateLimited) {
+        rateLimited = true;
+        return { httpError: { status: 429, retryAfterSeconds: 1 } };
+      }
+      return inner(body);
+    });
+    try {
+      const started = Date.now();
+      await runTask(spec, 0, 'T1 Survive a rate limit');
+      assert.ok(Date.now() - started >= 900, 'the client must wait for Retry-After');
+      assert.strictEqual(server.requests.length, 3, 'one rate-limited request, then the tool turn and the final turn');
+      const tasks = fs.readFileSync(path.join(spec.dir, 'tasks.md'), 'utf-8');
+      assert.ok(tasks.includes('- [x] T1'), `the task must complete after the retry. tasks.md:\n${tasks}`);
+    } finally {
+      removeSpec(spec);
+    }
+  });
+
   test('read-only shell commands run without a prompt and their output reaches the LLM', async function () {
     skipOnWindows(this);
     this.timeout(30_000);

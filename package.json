@@ -363,6 +363,20 @@
           "minimum": 5000,
           "description": "Maximum time (ms) to wait for a single chunk of streaming output from the LLM before aborting. Raise this if you run slow local models."
         },
+        "caramelo.retry.maxRetries": {
+          "type": "number",
+          "default": 3,
+          "minimum": 0,
+          "maximum": 10,
+          "markdownDescription": "How many times an LLM request is retried after a rate limit (429), a transient server error (408, 500, 502, 503, 504) or a network error, before any content was received. `0` turns retries off. Waits follow the server's `Retry-After`, otherwise exponential backoff with jitter; cancelling stops the wait at once."
+        },
+        "caramelo.retry.maxDelaySeconds": {
+          "type": "number",
+          "default": 30,
+          "minimum": 1,
+          "maximum": 300,
+          "markdownDescription": "Longest single wait between retries, in seconds, including a server's `Retry-After`."
+        },
         "caramelo.tasks.allowWithoutGit": {
           "type": "boolean",
           "default": false,

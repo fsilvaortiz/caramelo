@@ -32,6 +32,8 @@ export interface MockTurn {
   toolUses?: Array<{ name: string; input: Record<string, unknown> }>;
   /** Keep the stream open this long before answering (forces overlap between parallel requests). */
   delayMs?: number;
+  /** Fail this request with an HTTP error instead of streaming (e.g. 429, 503). */
+  httpError?: { status: number; retryAfterSeconds?: number };
 }
 
 export interface RecordedRequest {
@@ -90,6 +92,14 @@ export class MockAnthropicServer {
     });
 
     const turn = this.handler(body);
+    if (turn.httpError) {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (turn.httpError.retryAfterSeconds !== undefined) headers['Retry-After'] = String(turn.httpError.retryAfterSeconds);
+      res.writeHead(turn.httpError.status, headers);
+      res.end(JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'mock error' } }));
+      finished = true;
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
     const send = (type: string, data: Record<string, unknown>) =>
       res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);

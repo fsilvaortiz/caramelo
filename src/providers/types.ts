@@ -13,6 +13,8 @@ export interface LLMOptions {
   maxTokens?: number;
   temperature?: number;
   signal?: AbortSignal;
+  /** Skip automatic retries (model validation must fail fast). */
+  noRetry?: boolean;
 }
 
 /**

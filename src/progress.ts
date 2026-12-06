@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 
 let statusBarItem: vscode.StatusBarItem | undefined;
 let cancelCallback: (() => void) | undefined;
+let baseMessage = '';
 
 export function initProgressBar(context: vscode.ExtensionContext): void {
   statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
@@ -21,6 +22,7 @@ export function initProgressBar(context: vscode.ExtensionContext): void {
 export function showProgress(message: string, onCancel?: () => void): void {
   if (!statusBarItem) return;
   cancelCallback = onCancel;
+  baseMessage = message;
   statusBarItem.text = `$(loading~spin) ${message}`;
   statusBarItem.tooltip = onCancel ? 'Click to cancel' : message;
   statusBarItem.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
@@ -29,7 +31,17 @@ export function showProgress(message: string, onCancel?: () => void): void {
 
 export function updateProgress(message: string): void {
   if (!statusBarItem) return;
+  baseMessage = message;
   statusBarItem.text = `$(loading~spin) ${message}`;
+}
+
+/**
+ * Temporary detail after the current progress message (e.g. "retrying in
+ * 5 s"); `undefined` restores the plain message.
+ */
+export function setProgressDetail(detail: string | undefined): void {
+  if (!statusBarItem || !baseMessage) return;
+  statusBarItem.text = `$(loading~spin) ${baseMessage}${detail ? ` — ${detail}` : ''}`;
 }
 
 export function hideProgress(): void {
