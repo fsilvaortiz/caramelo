@@ -295,11 +295,13 @@ describe('WorkflowViewProvider — quick specs', () => {
   });
 
   it('escapes the spec name in the card title', () => {
-    const dir = path.join(ws, 'specs', '<b>x');
+    // `<` and `>` are not valid in Windows folder names; `&` also needs escaping and is valid everywhere.
+    const [name, escaped] = process.platform === 'win32' ? ['a&b', 'a&amp;b'] : ['<b>x', '&lt;b&gt;x'];
+    const dir = path.join(ws, 'specs', name);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, '.caramelo-meta.json'), JSON.stringify({ phases: {}, mode: 'quick' }));
     const html = render(new WorkflowViewProvider({ fsPath: ws } as unknown as vscode.Uri));
-    expect(html).toContain('<div class="spec-name">&lt;b&gt;x');
-    expect(html).not.toContain('<div class="spec-name"><b>x');
+    expect(html).toContain(`<div class="spec-name">${escaped}`);
+    expect(html).not.toContain(`<div class="spec-name">${name}`);
   });
 });
