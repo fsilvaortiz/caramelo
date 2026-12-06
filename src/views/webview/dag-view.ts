@@ -90,11 +90,13 @@ export class DagView {
       const metaPath = path.join(specDir, '.caramelo-meta.json');
 
       let statuses: Record<string, string> = {};
+      let quick = false;
       try {
         const data = safeJsonParse(fs.readFileSync(metaPath, 'utf-8'), isObject);
         if (data && isObject(data.phases)) {
           statuses = data.phases as Record<string, string>;
         }
+        quick = data?.mode === 'quick';
       } catch { /* */ }
 
       const phases: Array<{ type: string; status: string; filePath: string }> = [];
@@ -117,7 +119,7 @@ export class DagView {
         }
       }
 
-      data.specs.push({ name: entry.name, phases, tasksDone, tasksTotal });
+      data.specs.push({ name: entry.name, phases, tasksDone, tasksTotal, ...(quick ? { mode: 'quick' as const } : {}) });
     }
     return data;
   }
@@ -146,7 +148,7 @@ export function buildDagHtml(data: DagData, nonce: string): { html: string; open
 
     const taskLabel = spec.tasksTotal > 0 ? ` (${spec.tasksDone}/${spec.tasksTotal})` : '';
 
-    return { name: spec.name, y: 80 + si * 120, phases: phaseNodes, taskLabel };
+    return { name: spec.name, quick: spec.mode === 'quick', y: 80 + si * 120, phases: phaseNodes, taskLabel };
   }).filter(Boolean);
 
   const svgHeight = Math.max(200, 80 + data.specs.length * 120 + 40);
@@ -158,7 +160,8 @@ export function buildDagHtml(data: DagData, nonce: string): { html: string; open
     let svg = `
       <g class="node feature" transform="translate(${featureX},${featureY})">
         <rect x="-70" y="-18" width="140" height="36" rx="6" fill="var(--vscode-editor-background)" stroke="var(--vscode-widget-border)" stroke-width="1.5"/>
-        <text text-anchor="middle" dy="5" fill="var(--vscode-foreground)" font-size="11" font-weight="600">${escapeHtml(spec.name)}${spec.taskLabel}</text>
+        <text text-anchor="middle" dy="5" fill="var(--vscode-foreground)" font-size="11" font-weight="600">${escapeHtml(spec.name)}${spec.taskLabel}</text>${spec.quick ? `
+        <text text-anchor="middle" dy="-24" fill="var(--vscode-descriptionForeground)" font-size="9" font-weight="600">QUICK</text>` : ''}
       </g>`;
 
     // Edge from constitution to feature
@@ -258,5 +261,7 @@ export interface DagData {
     phases: Array<{ type: string; status: string; filePath: string }>;
     tasksDone: number;
     tasksTotal: number;
+    /** Set for quick specs (specs/013-quick-spec); absent means full. */
+    mode?: 'quick';
   }>;
 }

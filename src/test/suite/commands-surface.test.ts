@@ -14,6 +14,7 @@ const ALL_COMMANDS: ReadonlyArray<{ id: string; args?: unknown[] }> = [
   { id: 'caramelo.newSpec' },
   { id: 'caramelo.editConstitution' },
   { id: 'caramelo.openDag' },
+  { id: 'caramelo.getStarted' },
   { id: 'caramelo.viewChanges' },
   { id: 'caramelo.showLockedMessage', args: ['unit-test reason'] },
   { id: 'caramelo.workflow.focus' },

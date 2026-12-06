@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 import { SPECS_DIR_NAME } from '../constants.js';
-import { buildSpec, findSpecForFile, getNextPhase, type PhaseType } from '../specs/spec.js';
+import { buildSpec, findSpecForFile, getNextPhase, type PhaseType, readSpecMode } from '../specs/spec.js';
 
 /**
  * Tracks the active editor and sets VS Code context keys
@@ -67,8 +67,9 @@ export class EditorContextTracker implements vscode.Disposable {
     }).length;
     vscode.commands.executeCommand('setContext', 'caramelo.editorHasMultiplePhases', phaseFileCount >= 2);
 
-    // Set next phase context
-    const next = getNextPhase(spec);
+    // Set next phase context. A quick spec has no "next phase": its three
+    // documents are generated and approved together.
+    const next = readSpecMode(specDir) === 'quick' ? null : getNextPhase(spec);
     this.currentNextPhase = next ?? undefined;
     vscode.commands.executeCommand('setContext', 'caramelo.editorHasNextPhase',
       next !== null && next !== match.phaseType

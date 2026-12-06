@@ -6,8 +6,8 @@ import { bashTool } from '../tools/bash.js';
 import { nodeFs } from '../tools/io.js';
 import type { ToolContext } from '../types.js';
 
-// Note: bash.ts spawns /bin/sh. These tests skip on Windows runners (where
-// /bin/sh doesn't exist) by returning early — Phase A ships POSIX-only.
+// These tests use POSIX commands (sleep, yes, pwd) and skip where /bin/sh is
+// missing. Cross-platform behaviour (cmd.exe on Windows) is in shell.test.ts.
 const hasShell = fs.existsSync('/bin/sh');
 
 let tmp: string;

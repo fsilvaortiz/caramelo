@@ -4,6 +4,9 @@ name: Release
 # package.json, run lint/tests/type-check, package the .vsix, attach it to
 # the GitHub Release, and — when the VSCE_PAT secret is configured —
 # publish that same .vsix to the Visual Studio Marketplace.
+# With OVSX_PAT it is also published to Open VSX (https://open-vsx.org) for
+# VS Code forks: claim the "fsilvaortiz" namespace (npx ovsx create-namespace)
+# and create the token at open-vsx.org -> Settings -> Access Tokens.
 #
 # VSCE_PAT: Azure DevOps Personal Access Token, organisation "All accessible
 # organizations", scope Marketplace → Manage. Without it the publish step is
@@ -22,6 +25,7 @@ jobs:
       contents: write   # needed to attach the .vsix to the GitHub Release
     env:
       VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -80,3 +84,14 @@ jobs:
       - name: Marketplace publish skipped
         if: env.VSCE_PAT == ''
         run: echo "::notice::VSCE_PAT secret not set — upload $VSIX_NAME to the Marketplace manually."
+
+      # Open VSX serves Cursor, Windsurf, VSCodium, Gitpod and other VS Code
+      # forks that cannot install from the Microsoft Marketplace. Same .vsix;
+      # ovsx reads the token from OVSX_PAT (never on the command line).
+      - name: Publish to Open VSX
+        if: env.OVSX_PAT != ''
+        run: npx ovsx publish --packagePath "$VSIX_NAME" --skip-duplicate
+
+      - name: Open VSX publish skipped
+        if: env.OVSX_PAT == ''
+        run: echo "::notice::OVSX_PAT secret not set — $VSIX_NAME was not published to Open VSX."

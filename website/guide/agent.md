@@ -16,7 +16,7 @@ Caramelo's `/start-task`, `/plan`, and `/tasks` run through a **multi-turn tool-
 | `glob` | ✅ | File-path glob (`**/*.ts`, brace alternation, etc.). Returns sorted matches. |
 | `file_edit` | ❌ | Atomic SEARCH/REPLACE. Refuses on zero or multiple matches. |
 | `file_write` | ❌ | Create new files. Refuses to overwrite unless `overwrite=true`. |
-| `bash` | ❌ | Shell command via `/bin/sh -c`. **Always per-call approval** with the literal command. SIGKILL on 30 s timeout (120 s hard max). |
+| `bash` | ❌ | Shell command: `/bin/sh -c` on macOS/Linux, `cmd.exe` on Windows, or the shell in `caramelo.agent.shell` (e.g. `pwsh`). Asks for approval with the literal command unless you allowed it in advance (see below). On the 30 s timeout (120 s hard max) or cancel, the whole process tree is killed. |
 
 Every filesystem tool is sandboxed to the workspace root via `resolveInsideWorkspace` + `fs.realpathSync`. Symlinks pointing outside the workspace are refused; absolute paths and `..` traversal too.
 
@@ -30,7 +30,12 @@ Set via `caramelo.agent.approval`:
 | `per-call` | auto-allowed | one modal per write | per-call modal |
 | `auto-all` | auto-allowed | auto-allowed | **still per-call** |
 
-Bash is hard-coded to always prompt — even `auto-all` shows the literal command. Approving "Don't ask again this session" upgrades **writes only** to auto-apply for the rest of the window; bash always prompts.
+Each kind of question is asked once and has an "always" answer:
+
+- **Writes**: *Don't ask again this session*, or *Always allow in this workspace* (sets `caramelo.autoApplyEdits` for the workspace). The choice covers task runs, phase generation and Spec Kit hooks.
+- **Shell commands**: read-only commands that stay inside the workspace (`ls`, `cat`, `grep`, `find` without `-exec`/`-delete`, `git status`/`diff`/`log`/`show`) never ask (`caramelo.agent.autoApproveReadOnlyBash`). The dialog offers *Always allow "npm test"*, which saves a prefix rule to `caramelo.agent.bashAllowList`, and *Run — don't ask again this session*. Compound commands need every part allowed. Command substitution, file redirection and multi-line scripts always ask.
+
+Every action that runs without a prompt is logged to the Caramelo output channel with the reason.
 
 The approval modal is centred — never a top-bar QuickPick. Same shape as VS Code's native modals.
 

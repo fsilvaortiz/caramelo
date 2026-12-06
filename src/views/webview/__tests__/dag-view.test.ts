@@ -42,6 +42,15 @@ describe('buildDagHtml', () => {
     expect(scripts).toEqual(['<script nonce="n0nce">']);
   });
 
+  it('marks quick specs with a QUICK badge, escaped like every name', () => {
+    const quick = data(evilName);
+    quick.specs[0].mode = 'quick';
+    const { html } = buildDagHtml(quick, 'n');
+    expect(html).toContain('>QUICK</text>');
+    expect(html).not.toContain('<img');
+    expect(buildDagHtml(data('feature'), 'n').html).not.toContain('QUICK');
+  });
+
   it('returns the openable phase files in index order', () => {
     const { openable } = buildDagHtml(data('feature'), 'n');
     expect(openable).toEqual(['/ws/specs/feature/spec.md', '/ws/specs/feature/plan.md', '/ws/specs/feature/tasks.md']);

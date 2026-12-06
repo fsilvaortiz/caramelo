@@ -3,6 +3,7 @@ import type { Capability, LLMMessage, LLMOptions, LLMProvider } from './types.js
 import { parseSSEEvents, parseSSEStream } from './sse.js';
 import { AuthError, NetworkError, ProviderError, isAbortError } from '../errors.js';
 import { getSseTimeoutMs } from '../utils/settings.js';
+import { finalErrorMessage, sendWithRetry } from './request.js';
 import {
   buildAuthHeaders,
   resolveHelperHeaderTarget,
@@ -93,7 +94,7 @@ export class ClaudeProvider implements LLMProvider {
       // streaming endpoint, custom auth headers honoured by the proxy, etc.
       for await (const _chunk of this.chat(
         [{ role: 'user', content: 'ping' }],
-        { maxTokens: 1, signal: AbortSignal.timeout(15_000) },
+        { maxTokens: 1, signal: AbortSignal.timeout(15_000), noRetry: true },
       )) {
         return true;
       }
@@ -124,7 +125,7 @@ export class ClaudeProvider implements LLMProvider {
     if (systemMessage) body.system = systemMessage.content;
     if (options?.temperature !== undefined) body.temperature = options.temperature;
 
-    const res = await this.postMessages(body, signal).catch((err: unknown) => {
+    const res = await this.postMessages(body, signal, options?.noRetry).catch((err: unknown) => {
       this.inFlight.delete(controller);
       throw err;
     });
@@ -167,7 +168,7 @@ export class ClaudeProvider implements LLMProvider {
    * apiKeyHelper is configured, a 401/403 refreshes the key once and retries
    * (the token may have expired before the cache TTL).
    */
-  private async postMessages(body: Record<string, unknown>, signal: AbortSignal): Promise<Response & { body: ReadableStream<Uint8Array> }> {
+  private async postMessages(body: Record<string, unknown>, signal: AbortSignal, noRetry = false): Promise<Response & { body: ReadableStream<Uint8Array> }> {
     const send = async (): Promise<Response> => {
       const authHeaders = await this.resolveAuthHeaders();
       try {
@@ -187,7 +188,10 @@ export class ClaudeProvider implements LLMProvider {
       }
     };
 
-    let res = await send();
+    // Transient failures (429, 5xx, network) are retried before any content
+    // is streamed; see specs/009-provider-retry-resilience.
+    const sent = await sendWithRetry(this.displayName, send, signal, noRetry);
+    let res = sent.res;
     if ((res.status === 401 || res.status === 403) && this.keyHelper) {
       await res.body?.cancel().catch(() => {});
       this.keyHelper.invalidate();
@@ -196,7 +200,7 @@ export class ClaudeProvider implements LLMProvider {
 
     if (!res.ok) {
       const text = await res.text().catch(() => '');
-      const message = `${this.displayName}: ${res.status} ${res.statusText} - ${text}`;
+      const message = finalErrorMessage(this.displayName, res, text, sent.attempts);
       if (res.status === 401 || res.status === 403) throw new AuthError(message);
       throw new ProviderError(message, res.status);
     }

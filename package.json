@@ -77,9 +77,25 @@
     ],
     "commands": [
       {
+        "command": "caramelo.getStarted",
+        "title": "Caramelo: Get Started"
+      },
+      {
         "command": "caramelo.newSpec",
         "title": "Caramelo: New Spec",
         "icon": "$(add)"
+      },
+      {
+        "command": "caramelo.generateQuickSpec",
+        "title": "Caramelo: Generate Quick Spec"
+      },
+      {
+        "command": "caramelo.approveQuickSpec",
+        "title": "Caramelo: Approve Quick Spec"
+      },
+      {
+        "command": "caramelo.promoteQuickSpec",
+        "title": "Caramelo: Promote Quick Spec to Full Spec"
       },
       {
         "command": "caramelo.selectProvider",
@@ -347,6 +363,20 @@
           "minimum": 5000,
           "description": "Maximum time (ms) to wait for a single chunk of streaming output from the LLM before aborting. Raise this if you run slow local models."
         },
+        "caramelo.retry.maxRetries": {
+          "type": "number",
+          "default": 3,
+          "minimum": 0,
+          "maximum": 10,
+          "markdownDescription": "How many times an LLM request is retried after a rate limit (429), a transient server error (408, 500, 502, 503, 504) or a network error, before any content was received. `0` turns retries off. Waits follow the server's `Retry-After`, otherwise exponential backoff with jitter; cancelling stops the wait at once."
+        },
+        "caramelo.retry.maxDelaySeconds": {
+          "type": "number",
+          "default": 30,
+          "minimum": 1,
+          "maximum": 300,
+          "markdownDescription": "Longest single wait between retries, in seconds, including a server's `Retry-After`."
+        },
         "caramelo.tasks.allowWithoutGit": {
           "type": "boolean",
           "default": false,
@@ -380,6 +410,12 @@
           "scope": "resource",
           "markdownDescription": "Branch or tag to follow in `#caramelo.constitution.repository#`. Empty follows the repository's default branch; a tag pins the team to a reviewed version."
         },
+        "caramelo.quickSpec.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Offer **Quick** in the New Spec form: one description → a short spec, plan and task list approved in one step. Turn off to require the full Requirements → Design → Tasks flow."
+        },
         "caramelo.hooks.run": {
           "type": "boolean",
           "default": true,
@@ -397,6 +433,11 @@
           "type": "boolean",
           "default": true,
           "description": "Expose a bash/exec tool to the agent. Bash calls require an approval prompt that shows the literal command, unless allowed by caramelo.agent.bashAllowList, caramelo.agent.autoApproveReadOnlyBash or \"don't ask again this session\". Disable to remove bash entirely from the tool list advertised to the model."
+        },
+        "caramelo.agent.shell": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Shell used by the agent's `bash` tool. Empty uses the platform default: `/bin/sh` on macOS/Linux, `cmd.exe` on Windows. Examples: `pwsh`, `powershell.exe`, `C:\\\\Program Files\\\\Git\\\\bin\\\\bash.exe`, `/bin/zsh`. The model is told which shell it is using."
         },
         "caramelo.agent.bashAllowList": {
           "type": "array",
@@ -429,7 +470,62 @@
           "description": "How write/bash tool calls are approved. auto-reads-batched-writes: reads auto-run, writes are batched per turn. per-call: every non-read prompts individually. auto-all: writes run without prompts — relies on the git safety stash to recover. In every mode bash prompts unless allowed by caramelo.agent.bashAllowList, caramelo.agent.autoApproveReadOnlyBash or the session choice."
         }
       }
-    }
+    },
+    "walkthroughs": [
+      {
+        "id": "caramelo.gettingStarted",
+        "title": "Get started with Caramelo",
+        "description": "Spec-driven development with any LLM: from an idea to verified code in a few clicks.",
+        "steps": [
+          {
+            "id": "provider",
+            "title": "Choose an AI provider",
+            "description": "Use GitHub Copilot with no setup, or add Claude, OpenAI, Ollama or any OpenAI-compatible endpoint.\n[Open Providers](command:caramelo.providers.focus)",
+            "media": {
+              "markdown": "resources/walkthrough/provider.md"
+            },
+            "completionEvents": [
+              "onView:caramelo.providers",
+              "onContext:caramelo.hasActiveProvider"
+            ]
+          },
+          {
+            "id": "constitution",
+            "title": "Set your project principles",
+            "description": "The constitution is the set of rules every spec and change must follow. Let the AI draft it from one sentence.\n[Edit Constitution](command:caramelo.editConstitution)",
+            "media": {
+              "markdown": "resources/walkthrough/constitution.md"
+            },
+            "completionEvents": [
+              "onCommand:caramelo.editConstitution"
+            ]
+          },
+          {
+            "id": "firstSpec",
+            "title": "Create your first spec",
+            "description": "Use Quick for a bug fix or small change (one approval), Full for a new feature.\n[Open the Caramelo sidebar](command:caramelo.workflow.focus)",
+            "media": {
+              "markdown": "resources/walkthrough/first-spec.md"
+            },
+            "completionEvents": [
+              "onCommand:caramelo.generateQuickSpec",
+              "onCommand:caramelo.runPhase"
+            ]
+          },
+          {
+            "id": "implement",
+            "title": "Implement and verify",
+            "description": "Run every task with one click, protected by a git safety stash, then check the result with Converge.\n[Open the Caramelo sidebar](command:caramelo.workflow.focus)",
+            "media": {
+              "markdown": "resources/walkthrough/implement.md"
+            },
+            "completionEvents": [
+              "onCommand:caramelo.runAllTasks"
+            ]
+          }
+        ]
+      }
+    ]
   },
   "capabilities": {
     "untrustedWorkspaces": {
@@ -463,6 +559,7 @@
     "@vscode/vsce": "^4.0.0",
     "esbuild": "^0.28.2",
     "eslint": "^9.0.0",
+    "ovsx": "^1.4.0",
     "typescript": "^5.6.0",
     "vite": "^8.3.3",
     "vitest": "^5.0.3"

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import * as vscode from 'vscode';
 import { ClaudeProvider } from '../claude.js';
 import type { AgentEvent, Tool } from '../../agent/types.js';
 
@@ -48,6 +49,7 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  vi.restoreAllMocks();
 });
 
 describe('ClaudeProvider.chatWithTools', () => {
@@ -257,6 +259,7 @@ describe('ClaudeProvider.chatWithTools', () => {
   });
 
   it('dispatches 500 as ProviderError', async () => {
+    vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({ get: (k: string) => (k === 'caramelo.retry.maxRetries' ? 0 : undefined) } as never);
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: false,
       status: 500,
@@ -274,6 +277,35 @@ describe('ClaudeProvider.chatWithTools', () => {
         provider.chatWithTools({ messages: [{ role: 'user', content: 'hi' }], tools: [readTool] }),
       ),
     ).rejects.toThrow(/500 Internal Server Error/);
+  });
+
+  it('retries a transient 503 before any content and then streams normally', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // no backoff wait
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(new Response('busy', { status: 503, statusText: 'Service Unavailable' }))
+      .mockResolvedValueOnce({ ok: true, body: streamOf([`event: message_stop\ndata: ${JSON.stringify({ type: 'message_stop' })}\n\n`]) } as unknown as Response);
+    const provider = new ClaudeProvider(
+      { id: 'c', name: 'Claude', endpoint: 'https://api.anthropic.com', model: 'x', apiKeyId: 'k' },
+      secrets,
+    );
+    await provider.authenticate();
+    const events = await collect(provider.chatWithTools({ messages: [{ role: 'user', content: 'hi' }], tools: [readTool] }));
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+    expect(events.some((e) => e.kind === 'done' && e.reason === 'error')).toBe(false);
+  });
+
+  it('reports attempts and a next step when retries run out', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({ get: (k: string) => (k === 'caramelo.retry.maxRetries' ? 2 : undefined) } as never);
+    globalThis.fetch = vi.fn().mockImplementation(async () => new Response('slow down', { status: 429, statusText: 'Too Many Requests' }));
+    const provider = new ClaudeProvider(
+      { id: 'c', name: 'Claude', endpoint: 'https://api.anthropic.com', model: 'x', apiKeyId: 'k' },
+      secrets,
+    );
+    await provider.authenticate();
+    await expect(collect(provider.chatWithTools({ messages: [{ role: 'user', content: 'hi' }], tools: [readTool] })))
+      .rejects.toThrow(/429 Too Many Requests \(after 3 attempts\).*switch to another provider/);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(3);
   });
 
   it('handles two concurrent tool_use blocks in a single turn', async () => {

@@ -23,6 +23,18 @@ export class EventEmitter<T> {
   }
 }
 
+export class Range {
+  constructor(public readonly startLine: number, public readonly startCharacter: number, public readonly endLine: number, public readonly endCharacter: number) {}
+}
+
+export class CodeLens {
+  constructor(public readonly range: Range, public readonly command?: { title: string; command: string; arguments?: unknown[]; tooltip?: string }) {}
+}
+
+export class RelativePattern {
+  constructor(public readonly base: unknown, public readonly pattern: string) {}
+}
+
 export const ConfigurationTarget = {
   Global: 1,
   Workspace: 2,

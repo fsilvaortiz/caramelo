@@ -3,7 +3,8 @@ import type { SpecWorkspace } from '../specs/workspace.js';
 import type { ProviderRegistry } from '../providers/registry.js';
 import type { TemplateManager } from '../speckit/templates.js';
 import type { WorkflowEngine } from '../specs/workflow.js';
-import { getPhaseStatus, type PhaseType } from '../specs/spec.js';
+import { getPhaseStatus, readSpecMode, type PhaseType } from '../specs/spec.js';
+import { generateQuickSpec } from './quick-spec.js';
 import { beginActionHooks } from '../speckit/hook-runner-vscode.js';
 import { ensureCentralConstitutionCurrent } from '../constitution/central-vscode.js';
 import type { HookAction } from '../speckit/hook-runner.js';
@@ -43,6 +44,12 @@ export async function runPhase(
   const spec = specs.find((s) => s.name === specName);
   if (!spec) {
     vscode.window.showErrorMessage(`Spec "${specName}" not found`);
+    return;
+  }
+
+  // A quick spec's three documents are generated (and regenerated) together.
+  if (readSpecMode(spec.dirPath) === 'quick') {
+    await generateQuickSpec(specName, { workspace, registry, refresh: () => specsTree.refresh() });
     return;
   }
 

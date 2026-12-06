@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import * as vscode from 'vscode';
 import { OpenAICompatibleProvider } from '../openai-compatible.js';
 import type { AgentEvent, Tool } from '../../agent/types.js';
 
@@ -59,6 +60,7 @@ beforeEach(() => {
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  vi.restoreAllMocks();
 });
 
 describe('OpenAICompatibleProvider.chatWithTools', () => {
@@ -373,7 +375,19 @@ describe('OpenAICompatibleProvider.chatWithTools', () => {
     ).rejects.toThrow(/401/);
   });
 
+  it('retries a transient 503 and then streams normally', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(new Response('busy', { status: 503, statusText: 'Service Unavailable' }))
+      .mockResolvedValueOnce({ ok: true, body: streamOf([sseChunk({ choices: [{ delta: {}, finish_reason: 'stop' }] }), 'data: [DONE]\n\n']) } as unknown as Response);
+    const p = provider();
+    await p.authenticate();
+    await collect(p.chatWithTools({ messages: [{ role: 'user', content: 'hi' }], tools: [readTool] }));
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('dispatches 429 rate-limit as a ProviderError', async () => {
+    vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({ get: (k: string) => (k === 'caramelo.retry.maxRetries' ? 0 : undefined) } as never);
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: false,
       status: 429,
@@ -389,6 +403,7 @@ describe('OpenAICompatibleProvider.chatWithTools', () => {
   });
 
   it('dispatches 500 as a ProviderError (non-auth error path)', async () => {
+    vi.spyOn(vscode.workspace, 'getConfiguration').mockReturnValue({ get: (k: string) => (k === 'caramelo.retry.maxRetries' ? 0 : undefined) } as never);
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: false,
       status: 500,

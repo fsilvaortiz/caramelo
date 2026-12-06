@@ -7,6 +7,7 @@ import {
   getNextPhase,
   getPhaseLabel,
   isPhaseUnlocked,
+  readSpecMode,
   type PhaseType,
   type Spec,
 } from '../../specs/spec.js';
@@ -66,8 +67,39 @@ export class PhaseActionsCodeLensProvider implements vscode.CodeLensProvider, vs
     lenses.push(...this.buildProgressIndicator(spec, range));
 
     // === Row 2: Action buttons ===
-    lenses.push(...this.buildActionButtons(spec, match.phaseType, phase.status, range));
+    if (readSpecMode(specDir) === 'quick') {
+      lenses.push(...this.buildQuickSpecButtons(spec, range));
+    } else {
+      lenses.push(...this.buildActionButtons(spec, match.phaseType, phase.status, range));
+    }
 
+    return lenses;
+  }
+
+  /** A quick spec has one gate for its three documents: Approve (or Regenerate) and Promote. */
+  private buildQuickSpecButtons(spec: Spec, range: vscode.Range): vscode.CodeLens[] {
+    const statuses = spec.phases.map((p) => p.status);
+    const lenses: vscode.CodeLens[] = [];
+    if (statuses.includes('generating')) return lenses;
+    if (statuses.every((s) => s === 'pending-approval' || s === 'approved') && !statuses.every((s) => s === 'approved')) {
+      lenses.push(new vscode.CodeLens(range, {
+        title: '$(check) Approve quick spec',
+        tooltip: 'Approve spec, plan and tasks together',
+        command: COMMAND_IDS.approveQuickSpec,
+        arguments: [spec.name],
+      }));
+    }
+    lenses.push(new vscode.CodeLens(range, {
+      title: '$(refresh) Regenerate quick spec',
+      command: COMMAND_IDS.generateQuickSpec,
+      arguments: [spec.name],
+    }));
+    lenses.push(new vscode.CodeLens(range, {
+      title: '$(arrow-up) Promote to full spec',
+      tooltip: 'Continue with the full Requirements → Design → Tasks flow, keeping these documents',
+      command: COMMAND_IDS.promoteQuickSpec,
+      arguments: [spec.name],
+    }));
     return lenses;
   }
 

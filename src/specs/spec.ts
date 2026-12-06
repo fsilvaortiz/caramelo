@@ -81,6 +81,45 @@ export function setPhaseStatus(spec: Spec, phaseType: PhaseType, status: PhaseSt
   writeMetadata(metaPath, statuses);
 }
 
+export type SpecMode = 'quick' | 'full';
+
+function readMeta(dirPath: string): Record<string, unknown> {
+  try {
+    return safeJsonParse(fs.readFileSync(path.join(dirPath, META_FILE_NAME), 'utf-8'), isObject) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** A spec's mode from `.caramelo-meta.json`; absent (every pre-013 spec) means `full`. */
+export function readSpecMode(dirPath: string): SpecMode {
+  return readMeta(dirPath).mode === 'quick' ? 'quick' : 'full';
+}
+
+/** True when a quick spec was promoted to the full flow. */
+export function wasPromotedFromQuick(dirPath: string): boolean {
+  return readMeta(dirPath).promotedFrom === 'quick';
+}
+
+/** Sets `mode` (and optionally `promotedFrom`) while keeping every other meta field. */
+export function writeSpecMode(dirPath: string, mode: SpecMode, promotedFrom?: 'quick'): void {
+  const meta = readMeta(dirPath);
+  meta.mode = mode;
+  if (promotedFrom) meta.promotedFrom = promotedFrom;
+  if (!meta.phases) meta.phases = { ...DEFAULT_STATUSES };
+  fs.mkdirSync(dirPath, { recursive: true });
+  fs.writeFileSync(path.join(dirPath, META_FILE_NAME), JSON.stringify(meta, null, 2));
+}
+
+/** Writes all three phase statuses in ONE meta write (quick specs move them together). */
+export function setAllPhaseStatuses(spec: Spec, statuses: PhaseStatus | Record<PhaseType, PhaseStatus>): void {
+  const next: Record<PhaseType, PhaseStatus> = typeof statuses === 'string'
+    ? { requirements: statuses, design: statuses, tasks: statuses }
+    : { ...statuses };
+  for (const phase of spec.phases) phase.status = next[phase.type];
+  writeMetadata(path.join(spec.dirPath, META_FILE_NAME), next);
+}
+
 export function buildSpec(name: string, dirPath: string): Spec {
   const metaPath = path.join(dirPath, META_FILE_NAME);
   const statuses = parseMetadata(metaPath);
